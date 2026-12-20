@@ -31,6 +31,12 @@ class Upstream(BaseHTTPRequestHandler):
         self.wfile.write(out)
 
     def do_GET(self):
+        if self.path == "/redir":
+            self.send_response(302)
+            self.send_header("Location", "/final")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         self._reply()
 
     def do_POST(self):
@@ -56,21 +62,35 @@ class Base(unittest.TestCase):
         cls.pp = cls.proxy.port
         cls.ui_port = cls.ui.server_address[1]
 
+    @classmethod
+    def tearDownClass(cls):
+        cls.up.shutdown()
+        cls.up.server_close()
+        cls.proxy.close()
+        cls.ui.shutdown()
+        cls.ui.server_close()
+
     def api(self, path, body=None):
         c = http.client.HTTPConnection("127.0.0.1", self.ui_port)
-        if body is None:
-            c.request("GET", path)
-        else:
-            c.request("POST", path, json.dumps(body), {"X-Tollgate": "1", "Content-Type": "application/json"})
-        r = c.getresponse()
-        data = r.read()
-        return r.status, json.loads(data) if data[:1] in (b"{", b"[") else data
+        try:
+            if body is None:
+                c.request("GET", path)
+            else:
+                c.request("POST", path, json.dumps(body), {"X-Tollgate": "1", "Content-Type": "application/json"})
+            r = c.getresponse()
+            data = r.read()
+            return r.status, json.loads(data) if data[:1] in (b"{", b"[") else data
+        finally:
+            c.close()
 
     def via_proxy(self, method, path, body=None, headers=None):
         c = http.client.HTTPConnection("127.0.0.1", self.pp, timeout=15)
-        c.request(method, "http://127.0.0.1:%d%s" % (self.up_port, path), body, headers or {})
-        r = c.getresponse()
-        return r.status, r.read()
+        try:
+            c.request(method, "http://127.0.0.1:%d%s" % (self.up_port, path), body, headers or {})
+            r = c.getresponse()
+            return r.status, r.read()
+        finally:
+            c.close()
 
 
 class TestProxy(Base):
@@ -175,8 +195,11 @@ class TestProxy(Base):
 
     def test_bad_upstream_502(self):
         c = http.client.HTTPConnection("127.0.0.1", self.pp, timeout=15)
-        c.request("GET", "http://127.0.0.1:%d/" % free_port())
-        self.assertEqual(c.getresponse().status, 502)
+        try:
+            c.request("GET", "http://127.0.0.1:%d/" % free_port())
+            self.assertEqual(c.getresponse().status, 502)
+        finally:
+            c.close()
 
 
 class TestHttps(Base):
@@ -185,7 +208,7 @@ class TestHttps(Base):
             self.skipTest("no openssl")
         # https upstream with its own self-signed cert
         crt, key = os.path.join(TMP, "up.pem"), os.path.join(TMP, "up.key")
-        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", crt,
+        subprocess.run([tollgate.STATE.ca.openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-out", crt,
                         "-days", "2", "-subj", "/CN=localhost"], check=True, capture_output=True)
         srv = HTTPServer(("127.0.0.1", 0), Upstream)
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
@@ -194,12 +217,17 @@ class TestHttps(Base):
         threading.Thread(target=srv.serve_forever, daemon=True).start()
         cctx = ssl.create_default_context(cafile=tollgate.STATE.ca.ca_pem)  # trust only Tollgate CA
         c = http.client.HTTPConnection("127.0.0.1", self.pp, timeout=15)
-        c.set_tunnel("localhost", srv.server_address[1])
-        c.connect()  # sends CONNECT to the proxy
-        c.sock = cctx.wrap_socket(c.sock, server_hostname="localhost")  # TLS handshake with Tollgate's forged cert
-        c.request("GET", "/secure", headers={"X-Test": "tls"})
-        r = c.getresponse()
-        self.assertEqual(r.read(), b"echo:GET:/secure:tls")
+        try:
+            c.set_tunnel("localhost", srv.server_address[1])
+            c.connect()  # sends CONNECT to the proxy
+            c.sock = cctx.wrap_socket(c.sock, server_hostname="localhost")  # TLS handshake with Tollgate's forged cert
+            c.request("GET", "/secure", headers={"X-Test": "tls"})
+            r = c.getresponse()
+            self.assertEqual(r.read(), b"echo:GET:/secure:tls")
+        finally:
+            c.close()
+            srv.shutdown()
+            srv.server_close()
         _, flows = self.api("/api/flows")
         self.assertTrue(any(f["scheme"] == "https" and f["path"] == "/secure" for f in flows))
 
@@ -285,6 +313,7 @@ class TestTools(Base):
             self.fail("browser traffic never reached the proxy")
         for p in tollgate.BROWSER_PROCS:
             p.kill()
+            p.wait(timeout=5)
 
     def test_intruder_validation(self):
         st, j = self.api("/api/intruder/start", {"host": "h", "port": 1, "raw": "GET / HTTP/1.1\n\n",
@@ -312,11 +341,17 @@ class TestTools(Base):
 
     def test_api_guards(self):
         c = http.client.HTTPConnection("127.0.0.1", self.ui_port)
-        c.request("POST", "/api/settings", "{}", {"Content-Type": "application/json"})  # no X-Tollgate
-        self.assertEqual(c.getresponse().status, 403)
+        try:
+            c.request("POST", "/api/settings", "{}", {"Content-Type": "application/json"})  # no X-Tollgate
+            self.assertEqual(c.getresponse().status, 403)
+        finally:
+            c.close()
         c = http.client.HTTPConnection("127.0.0.1", self.ui_port)
-        c.request("GET", "/api/flows", headers={"Host": "evil.example"})  # DNS rebinding
-        self.assertEqual(c.getresponse().status, 403)
+        try:
+            c.request("GET", "/api/flows", headers={"Host": "evil.example"})  # DNS rebinding
+            self.assertEqual(c.getresponse().status, 403)
+        finally:
+            c.close()
 
     def test_ui_served_and_ca(self):
         st, body = self.api("/")
@@ -331,6 +366,55 @@ class TestTools(Base):
         _, t = self.api("/api/sitemap")
         host = [k for k in t if str(self.up_port) in k][0]
         self.assertIn("a/", t[host])
+
+    def test_decoder_jwt(self):
+        hdr = tollgate.base64.urlsafe_b64encode(b'{"alg":"HS256","typ":"JWT"}').rstrip(b"=").decode()
+        pay = tollgate.base64.urlsafe_b64encode(b'{"sub":"123","role":"admin"}').rstrip(b"=").decode()
+        st, r = self.api("/api/decode", {"op": "jwt_decode", "text": f"{hdr}.{pay}.sig"})
+        self.assertEqual(st, 200)
+        decoded = json.loads(r["result"])
+        self.assertEqual(decoded["payload"]["role"], "admin")
+        self.assertTrue(decoded["signature_present"])
+        st_bad, _ = self.api("/api/decode", {"op": "jwt_decode", "text": "not-a-jwt"})
+        self.assertEqual(st_bad, 400)
+
+    def test_repeater_follow_redirects(self):
+        st, r = self.api("/api/repeater/send", {
+            "host": "127.0.0.1", "port": self.up_port, "tls": False, "follow_redirects": True,
+            "raw": "GET /redir HTTP/1.1\nHost: x\n\n"
+        })
+        self.assertEqual(st, 200)
+        self.assertEqual(r["status"], 200)
+        self.assertIn("echo:GET:/final", r["body"])
+
+    def test_flow_note(self):
+        self.via_proxy("GET", "/noted")
+        _, flows = self.api("/api/flows")
+        fid = [f["id"] for f in flows if f["path"] == "/noted"][-1]
+        st, _ = self.api("/api/flow/%d/note" % fid, {"note": "check auth"})
+        self.assertEqual(st, 200)
+        _, d = self.api("/api/flow/%d" % fid)
+        self.assertEqual(d["note"], "check auth")
+
+    def test_intruder_export_csv(self):
+        st, j = self.api("/api/intruder/start", {
+            "host": "127.0.0.1", "port": self.up_port, "tls": False,
+            "raw": "GET /\u00a7x\u00a7 HTTP/1.1\nHost: x\n\n", "attack": "sniper", "sets": [["one", "two"]]
+        })
+        self.assertEqual(st, 200)
+        while self.api("/api/intruder/%d" % j["id"])[1]["running"]:
+            time.sleep(0.05)
+        st_csv, csv_body = self.api("/api/intruder/%d/export.csv" % j["id"])
+        self.assertEqual(st_csv, 200)
+        txt = csv_body.decode()
+        self.assertIn("n,pos,payload,status,length,ms,grep,error", txt)
+        self.assertIn("one", txt)
+
+    def test_target_validation_errors(self):
+        st1, _ = self.api("/api/repeater/send", {"host": "", "port": 80, "raw": "GET / HTTP/1.1\n\n"})
+        self.assertEqual(st1, 400)
+        st2, _ = self.api("/api/repeater/send", {"host": "127.0.0.1", "port": 99999, "raw": "GET / HTTP/1.1\n\n"})
+        self.assertEqual(st2, 400)
 
 
 if __name__ == "__main__":

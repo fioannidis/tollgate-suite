@@ -4,7 +4,7 @@ A zero-dependency, standard-library Python intercepting web proxy and HTTP testi
 
 ![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-green)
-![Tests](https://img.shields.io/badge/tests-24%20unit%20tests-brightgreen)
+![Tests](https://img.shields.io/badge/tests-29%20unit%20tests-brightgreen)
 
 ---
 
@@ -15,12 +15,12 @@ Tollgate is a clean-room intercepting web proxy built with Python's standard lib
 | Module | Capabilities |
 | --- | --- |
 | **Proxy / Intercept** | Hold in-scope requests and (optionally) responses; edit raw HTTP messages in-place; **Forward**, **Forward all**, or **Drop** (`Alt+F` / `Alt+D`); skip static assets; queue with `REQ`/`RES` badges. Turning intercept off releases the queue. |
-| **HTTP History** | Live request/response log with host/path/method/status filtering, tunnel/static toggles, **Raw / Pretty / Render** (sandboxed `iframe`) views, and JSON project export (`/api/export`). |
-| **HTTPS MITM** | Local CA in `~/.tollgate` (`TOLLGATE_HOME`), per-host leaf certs signed on demand, or passthrough TCP tunnelling when decryption is disabled. |
+| **HTTP History** | Live request/response log with host/path/method/status filtering, tunnel/static toggles, **Raw / Pretty / Render** (sandboxed `iframe`) views, inline flow notes, and JSON project export (`/api/export`). |
+| **HTTPS MITM** | Local CA in `~/.tollgate` (`TOLLGATE_HOME`), per-host leaf certs signed on demand (auto-detects `openssl` including Git for Windows), restricted key permissions, or passthrough TCP tunnelling when decryption is disabled. |
 | **One-Click Chromium** | **Open Chromium** launches Chrome/Chromium/Edge/Brave with an isolated profile, pre-configured proxy, suppressed background telemetry, and SPKI pinning for Tollgate's CA. |
-| **Repeater** | Multi-tab raw request editor with automatic `Content-Length` recalculation and response viewer. |
-| **Intruder** | `§` payload markers; **Sniper**, **Battering Ram**, **Pitchfork**, and **Cluster Bomb** attacks; list, numeric range, and file-loaded payload sets; prefix/suffix and URL-encoding; grep-match highlighting; configurable threads, per-request cooldown, and stop control (capped at 200,000 requests). |
-| **Decoder & Comparer** | Chainable transforms (URL, Base64, HTML, Hex, Gunzip, MD5/SHA-1/SHA-256/SHA-512) and word/line diffing with similarity scoring. |
+| **Repeater** | Multi-tab raw request editor with automatic `Content-Length` recalculation, optional **Follow redirects** (`3xx`), and response viewer. |
+| **Intruder** | `§` payload markers; **Sniper**, **Battering Ram**, **Pitchfork**, and **Cluster Bomb** attacks; list, numeric range, and file-loaded payload sets; prefix/suffix and URL-encoding; grep-match highlighting; configurable threads, per-request cooldown, stop control, and **CSV export** (capped at 200,000 requests). |
+| **Decoder & Comparer** | Chainable transforms (URL, Base64, HTML, Hex, Gunzip, **JWT decode**, MD5/SHA-1/SHA-256/SHA-512) and word/line diffing with similarity scoring. |
 | **Target & Settings** | Regex/substring scope rules, hierarchical site map, match-and-replace rules (plain or regex on requests/responses), and right-click context menus across all panels. |
 
 ### Not Included
@@ -77,7 +77,7 @@ python suite.py --proxy-port 9090 --ui-port 9091
 
 ### Python Unit & Integration Tests
 
-Runs 24 tests covering HTTP proxying, request/response interception, match-and-replace rules, HTTPS MITM, Repeater, Intruder (all 4 attack modes, cooldown, grep), Decoder, Comparer, site map, and API security guards:
+Runs 29 tests covering HTTP proxying, request/response interception, match-and-replace rules, HTTPS MITM, Repeater (including redirect following), Intruder (all 4 attack modes, cooldown, grep, CSV export), Decoder (including JWT), Comparer, flow notes, site map, and API security guards:
 
 ```bash
 python -m unittest discover -s tests -v

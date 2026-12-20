@@ -9,10 +9,12 @@ Only use it against systems you own or are authorised to test.
 """
 import argparse
 import base64
+import csv
 import difflib
 import gzip
 import hashlib
 import html
+import io
 import itertools
 import json
 import os
@@ -34,6 +36,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get("TOLLGATE_HOME", os.path.join(os.path.expanduser("~"), ".tollgate"))
 MAX_RESP = 20 * 1024 * 1024
+MAX_API_BODY = 16 * 1024 * 1024
+MAX_FLOWS = 10000
 STATIC_RE = re.compile(r"\.(css|js|mjs|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|otf|map|mp4|mp3)$", re.I)
 
 
@@ -277,6 +281,21 @@ def status_of(resp):
 # --------------------------------------------------------------------------
 # Certificates (openssl CLI)
 # --------------------------------------------------------------------------
+def _find_openssl():
+    p = shutil.which("openssl")
+    if p:
+        return p
+    if os.name == "nt":
+        for cand in (
+            r"C:\Program Files\Git\usr\bin\openssl.exe",
+            r"C:\Program Files\OpenSSL-Win64\bin\openssl.exe",
+            r"C:\Program Files (x86)\OpenSSL-Win32\bin\openssl.exe",
+        ):
+            if os.path.exists(cand):
+                return cand
+    return None
+
+
 class CertAuthority:
     def __init__(self, directory):
         self.dir = directory
@@ -286,36 +305,50 @@ class CertAuthority:
         self.leaf_key = os.path.join(directory, "leaf.key")
         self.ctx_cache = {}
         self.lock = threading.Lock()
-        self.available = True
+        self.openssl = _find_openssl()
+        self.available = bool(self.openssl)
+        if not self.available:
+            self.error = "openssl not found"
+            return
         try:
             self._ensure()
-        except Exception as e:  # openssl missing
+        except Exception as e:  # openssl missing or failed
             self.available = False
             self.error = str(e)
 
     def _run(self, *args):
-        subprocess.run(args, check=True, capture_output=True)
+        subprocess.run((self.openssl,) + args, check=True, capture_output=True)
+
+    @staticmethod
+    def _restrict_file(path):
+        if os.name != "nt" and os.path.exists(path):
+            try:
+                os.chmod(path, 0o600)
+            except OSError:
+                pass
 
     def _ensure(self):
         if os.path.exists(self.ca_pem):
-            txt = subprocess.run(["openssl", "x509", "-in", self.ca_pem, "-noout", "-text"],
+            txt = subprocess.run([self.openssl, "x509", "-in", self.ca_pem, "-noout", "-text"],
                                  capture_output=True, text=True).stdout
             if "Certificate Sign" not in txt:  # CA from an older build lacks key usage; rebuild it
                 for f in glob.glob(os.path.join(self.dir, "*.pem")) + glob.glob(os.path.join(self.dir, "*.csr")):
                     os.remove(f)
         if not os.path.exists(self.ca_pem):
-            self._run("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", self.ca_key,
+            self._run("req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", self.ca_key,
                       "-out", self.ca_pem, "-days", "3650", "-subj", "/CN=Tollgate CA/O=Tollgate local",
                       "-addext", "basicConstraints=critical,CA:TRUE",
                       "-addext", "keyUsage=critical,keyCertSign,cRLSign",
                       "-addext", "subjectKeyIdentifier=hash")
+            self._restrict_file(self.ca_key)
         if not os.path.exists(self.leaf_key):
-            self._run("openssl", "genrsa", "-out", self.leaf_key, "2048")
+            self._run("genrsa", "-out", self.leaf_key, "2048")
+            self._restrict_file(self.leaf_key)
 
     def spki_hash(self):
-        pub = subprocess.run(["openssl", "x509", "-in", self.ca_pem, "-pubkey", "-noout"],
+        pub = subprocess.run([self.openssl, "x509", "-in", self.ca_pem, "-pubkey", "-noout"],
                              capture_output=True, check=True).stdout
-        der = subprocess.run(["openssl", "pkey", "-pubin", "-outform", "der"], input=pub,
+        der = subprocess.run([self.openssl, "pkey", "-pubin", "-outform", "der"], input=pub,
                              capture_output=True, check=True).stdout
         return base64.b64encode(hashlib.sha256(der).digest()).decode()
 
@@ -324,21 +357,30 @@ class CertAuthority:
             if host in self.ctx_cache:
                 return self.ctx_cache[host]
             safe = re.sub(r"[^A-Za-z0-9.\-]", "_", host)
+            cn = re.sub(r"[^A-Za-z0-9.\-:]", "_", host)[:60] or "localhost"
             crt = os.path.join(self.dir, "host_%s.pem" % safe)
             if not os.path.exists(crt):
                 csr = crt + ".csr"
                 ext = crt + ".ext"
                 is_ip = re.match(r"^[\d.]+$", host) or ":" in host
-                san = ("IP:" if is_ip else "DNS:") + host
+                san = ("IP:" if is_ip else "DNS:") + cn
                 with open(ext, "w") as fh:
                     fh.write("subjectAltName=%s\nbasicConstraints=critical,CA:FALSE\n"
                              "keyUsage=critical,digitalSignature,keyEncipherment\n"
                              "extendedKeyUsage=serverAuth\n"
                              "subjectKeyIdentifier=hash\n"
                              "authorityKeyIdentifier=keyid\n" % san)
-                self._run("openssl", "req", "-new", "-key", self.leaf_key, "-subj", "/CN=" + host[:60], "-out", csr)
-                self._run("openssl", "x509", "-req", "-in", csr, "-CA", self.ca_pem, "-CAkey", self.ca_key,
-                          "-set_serial", str(random.getrandbits(63)), "-days", "365", "-extfile", ext, "-out", crt)
+                try:
+                    self._run("req", "-new", "-key", self.leaf_key, "-subj", "/CN=" + cn, "-out", csr)
+                    self._run("x509", "-req", "-in", csr, "-CA", self.ca_pem, "-CAkey", self.ca_key,
+                              "-set_serial", str(random.getrandbits(63)), "-days", "365", "-extfile", ext, "-out", crt)
+                finally:
+                    for tmp in (csr, ext):
+                        if os.path.exists(tmp):
+                            try:
+                                os.remove(tmp)
+                            except OSError:
+                                pass
             chain = crt + ".chain"
             if not os.path.exists(chain):  # present leaf + CA so browsers can match the CA by key hash
                 with open(chain, "wb") as out, open(crt, "rb") as a, open(self.ca_pem, "rb") as b:
@@ -387,6 +429,8 @@ class State:
             f.update(kw)
             self.next_id += 1
             self.flows.append(f)
+            if len(self.flows) > MAX_FLOWS:
+                del self.flows[:len(self.flows) - MAX_FLOWS]
             return f
 
     def apply_rules(self, raw, where):
@@ -422,6 +466,12 @@ class ProxyServer:
         self.sock.listen(128)
         self.port = self.sock.getsockname()[1]
 
+    def close(self):
+        try:
+            self.sock.close()
+        except OSError:
+            pass
+
     def serve_forever(self):
         while True:
             try:
@@ -431,6 +481,9 @@ class ProxyServer:
             threading.Thread(target=self.handle, args=(conn,), daemon=True).start()
 
     def handle(self, conn):
+        f = None
+        tf = None
+        tls = None
         try:
             conn.settimeout(30)
             f = conn.makefile("rb")
@@ -462,10 +515,12 @@ class ProxyServer:
         except (OSError, ssl.SSLError, ValueError):
             pass
         finally:
-            try:
-                conn.close()
-            except OSError:
-                pass
+            for h in (tf, f, tls, conn):
+                if h is not None:
+                    try:
+                        h.close()
+                    except OSError:
+                        pass
 
     def tunnel(self, conn, host, port):
         flow = STATE.add_flow(scheme="tunnel", host=host, port=port, method="CONNECT", path="%s:%d" % (host, port),
@@ -576,7 +631,10 @@ class ProxyServer:
             flow["status"] = status_of(resp)
             flow["length"] = len(split_msg(resp)[1])
             flow["note"] = ""
-        conn.sendall(resp)
+        try:
+            conn.sendall(resp)
+        except OSError:
+            pass
 
 
 # --------------------------------------------------------------------------
@@ -696,6 +754,17 @@ def decoder(op, text):
         return to_text(bytes.fromhex(re.sub(r"[\s:]|0x", "", text)))[0]
     if op == "gzip_decompress":
         return to_text(gzip.decompress(base64.b64decode(text)))[0]
+    if op == "jwt_decode":
+        parts = text.strip().split(".")
+        if len(parts) not in (2, 3):
+            raise ValueError("invalid JWT: expected 2 or 3 dot-separated parts")
+        def _b64u(s):
+            s += "=" * (-len(s) % 4)
+            return json.loads(base64.urlsafe_b64decode(s).decode("utf-8"))
+        out = {"header": _b64u(parts[0]), "payload": _b64u(parts[1])}
+        if len(parts) == 3:
+            out["signature_present"] = bool(parts[2])
+        return json.dumps(out, indent=2)
     if op in ("md5", "sha1", "sha256", "sha512"):
         return hashlib.new(op, b).hexdigest()
     raise ValueError("unknown operation")
@@ -741,11 +810,59 @@ def flow_detail(f):
     return d
 
 
+def send_with_redirects(host, port, tls, raw, max_redirects=5):
+    """Send a request and optionally follow 3xx redirects up to max_redirects hops."""
+    cur_host, cur_port, cur_tls, cur_raw = host, port, tls, raw
+    for _ in range(max_redirects + 1):
+        resp = send_raw(cur_host, cur_port, cur_tls, cur_raw)
+        code = status_of(resp)
+        if code not in (301, 302, 303, 307, 308):
+            return resp
+        head, _ = split_msg(resp)
+        _, hh = parse_head(head)
+        loc = hget(hh, "location")
+        if not loc:
+            return resp
+        base = "%s://%s:%d" % ("https" if cur_tls else "http", cur_host, cur_port)
+        u = urllib.parse.urlsplit(urllib.parse.urljoin(base, loc))
+        if not u.hostname or u.scheme not in ("http", "https"):
+            return resp
+        cur_tls = u.scheme == "https"
+        cur_host = u.hostname
+        cur_port = u.port or (443 if cur_tls else 80)
+        path = (u.path or "/") + ("?" + u.query if u.query else "")
+        req_head, req_body = split_msg(norm_crlf(cur_raw))
+        first, req_hdrs = parse_head(req_head)
+        method = first.split(" ", 1)[0]
+        if code in (301, 302, 303) and method not in ("GET", "HEAD"):
+            method = "GET"
+            req_body = b""
+        req_hdrs = hset(req_hdrs, "Host", cur_host if cur_port in (80, 443) else "%s:%d" % (cur_host, cur_port))
+        cur_raw = build_msg("%s %s HTTP/1.1" % (method, path), req_hdrs, req_body)
+    return resp
+
+
+def _validate_target(host, port):
+    h = (host or "").strip()
+    if not h or any(c.isspace() for c in h):
+        raise ValueError("invalid target host")
+    p = int(port)
+    if not (1 <= p <= 65535):
+        raise ValueError("port must be between 1 and 65535")
+    return h, p
+
+
 class Api(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
     def log_message(self, *a):
         pass
+
+    def handle_one_request(self):
+        try:
+            super().handle_one_request()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            self.close_connection = True
 
     # -- plumbing
     def _send(self, code, body, ctype="application/json", extra=None):
@@ -753,14 +870,17 @@ class Api(BaseHTTPRequestHandler):
             body = json.dumps(body).encode()
         elif isinstance(body, str):
             body = body.encode()
-        self.send_response(code)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        for k, v in (extra or {}).items():
-            self.send_header(k, v)
-        self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            for k, v in (extra or {}).items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
 
     def _guard(self, post):
         # Defend the local control API against DNS rebinding and cross-site requests.
@@ -775,6 +895,8 @@ class Api(BaseHTTPRequestHandler):
 
     def _json(self):
         n = int(self.headers.get("Content-Length") or 0)
+        if n < 0 or n > MAX_API_BODY:
+            raise ValueError("request body too large")
         return json.loads(self.rfile.read(n) or b"{}")
 
     # -- routes
@@ -834,6 +956,20 @@ class Api(BaseHTTPRequestHandler):
                 res = job["results"][since:]
             return self._send(200, dict(total=job["total"], done=job["done"], running=job["running"],
                                         results=res, error=job.get("error", "")))
+        m = re.match(r"^/api/intruder/(\d+)/export\.csv$", p)
+        if m:
+            job = S.jobs.get(int(m.group(1)))
+            if not job:
+                return self._send(404, {"error": "no such job"})
+            buf = io.StringIO()
+            w = csv.writer(buf)
+            w.writerow(["n", "pos", "payload", "status", "length", "ms", "grep", "error"])
+            with S.lock:
+                for row in job["results"]:
+                    w.writerow([row["n"], row["pos"], row["payload"], row["status"],
+                                row["length"], row["ms"], row["grep"], row["error"]])
+            return self._send(200, buf.getvalue(), "text/csv; charset=utf-8",
+                              {"Content-Disposition": "attachment; filename=intruder-%s.csv" % m.group(1)})
         m = re.match(r"^/api/intruder/(\d+)/(\d+)$", p)
         if m:
             job = S.jobs.get(int(m.group(1)))
@@ -907,11 +1043,24 @@ class Api(BaseHTTPRequestHandler):
                 with S.lock:
                     S.flows.clear()
                 return self._send(200, {"ok": True})
+            m = re.match(r"^/api/flow/(\d+)/note$", p)
+            if m:
+                fid = int(m.group(1))
+                with S.lock:
+                    f = next((x for x in S.flows if x["id"] == fid), None)
+                    if not f:
+                        return self._send(404, {"error": "not found"})
+                    f["note"] = str(d.get("note", ""))[:500]
+                return self._send(200, {"ok": True})
             if p == "/api/repeater/send":
+                host, port = _validate_target(d.get("host"), d.get("port"))
                 raw = from_text(d["raw"], d.get("enc", "utf-8"))
                 t0 = time.time()
                 try:
-                    resp = send_raw(d["host"], int(d["port"]), bool(d.get("tls")), raw)
+                    if d.get("follow_redirects"):
+                        resp = send_with_redirects(host, port, bool(d.get("tls")), raw)
+                    else:
+                        resp = send_raw(host, port, bool(d.get("tls")), raw)
                 except Exception as e:
                     return self._send(200, dict(error=str(e)))
                 ms = int((time.time() - t0) * 1000)
@@ -923,6 +1072,7 @@ class Api(BaseHTTPRequestHandler):
                                             body=body[:2_000_000].decode("utf-8", "replace"),
                                             content_type=hget(hh, "content-type", "")))
             if p == "/api/intruder/start":
+                host, port = _validate_target(d.get("host"), d.get("port"))
                 sets = [[x for x in s] for s in d["sets"]]
                 tmpl = d["raw"]
                 total = intruder_count(tmpl, d["attack"], sets)
@@ -937,8 +1087,8 @@ class Api(BaseHTTPRequestHandler):
                     job = dict(id=jid, total=total, done=0, running=True, stop=False, results=[], resp={}, req={})
                     S.jobs[jid] = job
                 threading.Thread(target=run_intruder, daemon=True,
-                                 args=(job, d["host"], int(d["port"]), bool(d.get("tls")), tmpl, d["attack"],
-                                       sets, int(d.get("threads", 5)), d.get("enc", "utf-8"),
+                                 args=(job, host, port, bool(d.get("tls")), tmpl, d["attack"],
+                                       sets, max(1, min(int(d.get("threads", 5)), 50)), d.get("enc", "utf-8"),
                                        max(0, min(int(d.get("delay", 0)), 60000)),
                                        [g for g in d.get("grep", []) if g])).start()
                 return self._send(200, dict(id=jid, total=total))

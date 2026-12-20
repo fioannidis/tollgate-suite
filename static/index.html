@@ -6,6 +6,7 @@
 <title>Tollgate</title>
 <style>
 :root{--bg:#14161a;--panel:#1c1f25;--panel2:#23272f;--line:#2f343e;--text:#dfe3ea;--dim:#8b93a1;--accent:#ff9f43;--ok:#4cc38a;--warn:#e8b84a;--bad:#ef6b6b;--blue:#5aa7ff;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+:root[data-theme=light]{--bg:#f4f5f7;--panel:#fff;--panel2:#eef0f3;--line:#d8dce3;--text:#1d2128;--dim:#68707d;--accent:#d9730d;--ok:#18884f;--warn:#a87400;--bad:#c63a3a;--blue:#1f6fd0}
 @media (prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#f4f5f7;--panel:#fff;--panel2:#eef0f3;--line:#d8dce3;--text:#1d2128;--dim:#68707d;--accent:#d9730d;--ok:#18884f;--warn:#a87400;--bad:#c63a3a;--blue:#1f6fd0}}
 *{box-sizing:border-box}html,body{height:100%;margin:0}
 body{background:var(--bg);color:var(--text);font:13px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;display:flex;flex-direction:column}
@@ -74,6 +75,7 @@ tr.hit td{color:var(--accent);font-weight:600}
   <div class="sp"></div>
   <input type="text" id="browserurl" placeholder="start URL (optional)" size="24">
   <button class="btn primary" id="openbrowser" title="Opens Chromium already set up to use this proxy and to trust its HTTPS certificates">Open Chromium</button>
+  <button class="btn sm" id="themetoggle" title="Toggle dark/light theme">Theme</button>
   <span class="pill" id="portpill">proxy …</span>
 </header>
 <main>
@@ -121,6 +123,9 @@ tr.hit td{color:var(--accent);font-weight:600}
       <button class="btn sm" data-a="cmpA">Comparer: A</button>
       <button class="btn sm" data-a="cmpB">Comparer: B</button>
       <button class="btn sm" data-a="decoder">Body to Decoder</button>
+      <div class="sp"></div>
+      <input type="text" id="hnote" placeholder="Flow note…" size="22" style="padding:2px 6px;font-size:12px">
+      <button class="btn sm" id="hnotesave">Save note</button>
     </div>
     <div class="split" style="flex:1">
       <div class="col"><label class="t">Request</label><div class="box" id="hreq"></div></div>
@@ -135,6 +140,7 @@ tr.hit td{color:var(--accent);font-weight:600}
   <div class="row">
     <input type="text" id="rhost" placeholder="host" size="24"><input type="number" id="rport" value="80" style="width:80px">
     <label><input type="checkbox" id="rtls"> HTTPS</label>
+    <label><input type="checkbox" id="rfollow"> Follow redirects</label>
     <button class="btn primary" id="rsend">Send</button>
     <span class="hint" id="rinfo"></span>
   </div>
@@ -154,6 +160,7 @@ tr.hit td{color:var(--accent);font-weight:600}
     <label title="Pause after each request, per thread">cooldown <input type="number" id="idelay" value="0" min="0" max="60000" style="width:70px"> ms</label>
     <button class="btn sm" id="iadd">Add &sect;</button><button class="btn sm" id="iclr">Clear &sect;</button>
     <button class="btn primary" id="istart">Start attack</button><button class="btn danger" id="istop">Stop</button>
+    <button class="btn sm" id="iexport" title="Download results as CSV">Export CSV</button>
     <span class="hint" id="istatus"></span><div class="bar"><i id="ibar"></i></div>
   </div>
   <div class="split" style="flex:1">
@@ -255,8 +262,9 @@ function renderHistory(){
 $('#hclear').onclick=async()=>{await api('/api/flows/clear',{});flows=[];lastSig='';selId=null;renderHistory();$('#hactions').style.display='none'};
 $('#htable tbody').onclick=async e=>{const tr=e.target.closest('tr');if(!tr)return;selId=+tr.dataset.id;cur=await api('/api/flow/'+selId);renderHistory();renderCur()};
 function renderCur(){
-  if(!cur)return;$('#hactions').style.display='flex';$('#hreq').textContent=cur.req;
+  if(!cur)return;$('#hactions').style.display='flex';$('#hreq').textContent=cur.req;$('#hnote').value=cur.note||'';
   paint($('#hresp'),$('#hframe'),cur,hview)}
+$('#hnotesave').onclick=async()=>{if(!cur)return;await api('/api/flow/'+cur.id+'/note',{note:$('#hnote').value});cur.note=$('#hnote').value;lastSig='';pollFlows();toast('Note saved')};
 function paint(box,frame,d,view){
   box.style.display='block';frame.style.display='none';
   if(view==='raw')box.textContent=d.resp||d.note||'(no response)';
@@ -307,7 +315,7 @@ $('#rtabs').onclick=e=>{saveR();const d=e.target.dataset;
   if(d.x!==undefined){rtabs.splice(rcur,1);rcur=Math.min(rcur,rtabs.length-1);drawR();if(!rtabs.length){$('#rreq').value='';$('#rresp').textContent=''}}};
 $('#rtls').onchange=()=>{if(!$('#rtls').checked&&$('#rport').value==='443')$('#rport').value=80;if($('#rtls').checked&&$('#rport').value==='80')$('#rport').value=443};
 $('#rsend').onclick=async()=>{if(rcur<0)return toast('Open a Repeater tab first');saveR();const t=rtabs[rcur];$('#rinfo').textContent='sending…';
-  try{const r=await api('/api/repeater/send',{host:t.host,port:t.port,tls:t.tls,raw:t.raw,enc:t.enc});if(r.error){t.resp={error:r.error,resp:'Error: '+r.error,body:'',content_type:''}}else t.resp=r;}
+  try{const r=await api('/api/repeater/send',{host:t.host,port:t.port,tls:t.tls,raw:t.raw,enc:t.enc,follow_redirects:$('#rfollow').checked});if(r.error){t.resp={error:r.error,resp:'Error: '+r.error,body:'',content_type:''}}else t.resp=r;}
   catch(e){t.resp={error:e.message,resp:'Error: '+e.message,body:'',content_type:''}}
   paintR();if(t.resp.error)$('#rinfo').textContent='failed'};
 $('#rvtabs').onclick=e=>{if(!e.target.dataset.v)return;rview=e.target.dataset.v;$$('#rvtabs button').forEach(b=>b.classList.toggle('on',b===e.target));paintR()};
@@ -348,6 +356,7 @@ $('#istart').onclick=async()=>{
     const r=await api('/api/intruder/start',{host:$('#ihost').value,port:+$('#iport').value,tls:$('#itls').checked,raw:$('#itpl').value,attack:$('#iattack').value,sets,grep:$('#igrep').value.split('\n').filter(Boolean),threads:+$('#ithreads').value,delay:+$('#idelay').value||0,enc:iEnc});
     job=r.id;irows=[];$('#istatus').textContent='0/'+r.total;$('#ibar').style.width='0';ilast=null;paintI();renderIrows();clearInterval(ipoll);ipoll=setInterval(pollJob,600)}catch(e){toast(e.message)}};
 $('#istop').onclick=()=>job&&api(`/api/intruder/${job}/stop`,{});
+$('#iexport').onclick=()=>{if(!job)return toast('Run an Intruder attack first');location.href=`/api/intruder/${job}/export.csv`};
 async function pollJob(){if(!job)return;try{const r=await api(`/api/intruder/${job}?since=${irows.length}`);irows=irows.concat(r.results);
   $('#istatus').textContent=`${r.done}/${r.total}${r.running?'':' · done'}`;$('#ibar').style.width=(100*r.done/Math.max(1,r.total))+'%';renderIrows();if(!r.running)clearInterval(ipoll)}catch(e){clearInterval(ipoll)}}
 function renderIrows(){const k=isort.k,d=isort.d;const r=[...irows].sort((a,b)=>((a[k]??-1)>(b[k]??-1)?1:-1)*d);
@@ -360,7 +369,7 @@ async function loadI(n){try{ilast=await api(`/api/intruder/${job}/${n}`)}catch(e
 $('#rtable tbody').onclick=async e=>{const tr=e.target.closest('tr');if(!tr)return;$$('#rtable tbody tr').forEach(x=>x.classList.remove('sel'));tr.classList.add('sel');loadI(tr.dataset.n)};
 
 /* decoder */
-const OPS=[['url_encode','URL encode'],['url_decode','URL decode'],['base64_encode','Base64 encode'],['base64_decode','Base64 decode'],['html_encode','HTML encode'],['html_decode','HTML decode'],['hex_encode','Hex encode'],['hex_decode','Hex decode'],['gzip_decompress','Gunzip (base64)'],['md5','MD5'],['sha1','SHA-1'],['sha256','SHA-256'],['sha512','SHA-512']];
+const OPS=[['url_encode','URL encode'],['url_decode','URL decode'],['base64_encode','Base64 encode'],['base64_decode','Base64 decode'],['html_encode','HTML encode'],['html_decode','HTML decode'],['hex_encode','Hex encode'],['hex_decode','Hex decode'],['gzip_decompress','Gunzip (base64)'],['jwt_decode','JWT decode'],['md5','MD5'],['sha1','SHA-1'],['sha256','SHA-256'],['sha512','SHA-512']];
 function addStage(text){const d=document.createElement('div');d.className='row';d.style.cssText='align-items:stretch;flex-wrap:nowrap';
   d.innerHTML=`<textarea class="wrap" style="min-height:70px;flex:1" spellcheck="false"></textarea><select><option value="">Transform…</option>${OPS.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select>`;
   d.querySelector('textarea').value=text||'';
@@ -450,6 +459,12 @@ $('#rtable tbody').addEventListener('contextmenu',async e=>{const tr=e.target.cl
 // open browser
 $('#openbrowser').onclick=async()=>{try{await api('/api/browser/open',{url:$('#browserurl').value});toast('Chromium opened: proxy set, HTTPS trusted. Intercept applies to it.')}catch(e){toast(e.message)}};
 $('#browserurl').onkeydown=e=>{if(e.key==='Enter')$('#openbrowser').click()};
+
+/* theme */
+function applyTheme(t){document.documentElement.dataset.theme=t;$('#themetoggle').textContent=t==='light'?'Dark':'Light'}
+let curTheme='dark';try{curTheme=localStorage.getItem('tg-theme')||(matchMedia('(prefers-color-scheme:light)').matches?'light':'dark')}catch(e){}
+applyTheme(curTheme);
+$('#themetoggle').onclick=()=>{curTheme=curTheme==='dark'?'light':'dark';applyTheme(curTheme);try{localStorage.setItem('tg-theme',curTheme)}catch(e){}};
 
 /* boot */
 loadSettings();pollFlows();pollIntercept();
