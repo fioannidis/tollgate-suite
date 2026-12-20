@@ -1,0 +1,12 @@
+{
+  "name": "tollgate-suite",
+  "version": "1.0.0",
+  "private": true,
+  "description": "E2E test runner dependencies for Tollgate web proxy toolkit",
+  "scripts": {
+    "test:e2e": "node tests/e2e/e2e.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.49.0"
+  }
+}

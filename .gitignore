@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.Python
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Node / E2E
+node_modules/
+package-lock.json
+
+# Environment & secrets
+.env
+.env.*
+
+# Logs & test artifacts
+*.log
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Tollgate runtime state
+.tollgate/
+browser-profile/
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini

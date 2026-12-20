@@ -1,0 +1,462 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tollgate</title>
+<style>
+:root{--bg:#14161a;--panel:#1c1f25;--panel2:#23272f;--line:#2f343e;--text:#dfe3ea;--dim:#8b93a1;--accent:#ff9f43;--ok:#4cc38a;--warn:#e8b84a;--bad:#ef6b6b;--blue:#5aa7ff;--mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+@media (prefers-color-scheme:light){:root:not([data-theme=dark]){--bg:#f4f5f7;--panel:#fff;--panel2:#eef0f3;--line:#d8dce3;--text:#1d2128;--dim:#68707d;--accent:#d9730d;--ok:#18884f;--warn:#a87400;--bad:#c63a3a;--blue:#1f6fd0}}
+*{box-sizing:border-box}html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:13px/1.4 system-ui,-apple-system,Segoe UI,sans-serif;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:4px;padding:6px 12px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+.brand{font-weight:700;letter-spacing:.3px;margin-right:12px}.brand b{color:var(--accent)}
+nav{display:flex;gap:2px;flex-wrap:wrap}
+nav button,.btn{background:transparent;border:1px solid transparent;color:var(--dim);padding:5px 11px;border-radius:6px;cursor:pointer;font:inherit}
+nav button:hover,.btn:hover{color:var(--text);background:var(--panel2)}
+nav button.on{color:var(--text);background:var(--panel2);border-color:var(--line)}
+nav button.flash{color:var(--accent)}
+.btn{border-color:var(--line);color:var(--text);background:var(--panel2)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#1a1100;font-weight:600}
+.btn.danger{color:var(--bad)}
+.btn.sm{padding:2px 8px;font-size:12px}
+.sp{flex:1}
+main{flex:1;min-height:0;display:flex}
+section{display:none;flex:1;min-width:0;min-height:0;flex-direction:column;padding:10px;gap:8px}
+section.on{display:flex}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.split{display:flex;gap:8px;flex:1;min-height:0}
+.col{flex:1;min-width:0;display:flex;flex-direction:column;gap:6px;min-height:0}
+label.t{color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.5px}
+input[type=text],input[type=number],select,textarea{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:5px 8px;font:inherit}
+textarea{font-family:var(--mono);font-size:12px;resize:none;flex:1;min-height:60px;white-space:pre;overflow:auto;tab-size:2}
+textarea.wrap{white-space:pre-wrap}
+input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:0}
+.tablewrap{flex:1;min-height:80px;overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:12px}
+th{position:sticky;top:0;background:var(--panel2);text-align:left;padding:4px 8px;font-weight:600;color:var(--dim);border-bottom:1px solid var(--line);cursor:pointer;user-select:none;white-space:nowrap}
+td{padding:3px 8px;border-bottom:1px solid var(--line);white-space:nowrap;max-width:420px;overflow:hidden;text-overflow:ellipsis}
+tr.sel td{background:color-mix(in srgb,var(--accent) 22%,transparent)}
+tbody tr{cursor:pointer}tbody tr:hover td{background:var(--panel2)}
+.s2{color:var(--ok)}.s3{color:var(--blue)}.s4{color:var(--warn)}.s5{color:var(--bad)}
+.mono{font-family:var(--mono)}.dim{color:var(--dim)}
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line)}
+.tabs button{background:none;border:0;border-bottom:2px solid transparent;color:var(--dim);padding:4px 10px;cursor:pointer;font:inherit}
+.tabs button.on{color:var(--text);border-color:var(--accent)}
+.box{border:1px solid var(--line);border-radius:6px;background:var(--panel);flex:1;min-height:0;overflow:auto;padding:8px;font-family:var(--mono);font-size:12px;white-space:pre-wrap;word-break:break-all}
+iframe{flex:1;border:1px solid var(--line);border-radius:6px;background:#fff;min-height:80px}
+.ins{background:color-mix(in srgb,var(--ok) 30%,transparent)}.del{background:color-mix(in srgb,var(--bad) 30%,transparent)}
+.pill{display:inline-block;padding:1px 8px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);font-size:11px}
+.pill.on{background:var(--accent);color:#1a1100;border-color:var(--accent)}
+.tree ul{list-style:none;margin:0;padding-left:16px}.tree li{padding:1px 0}.tree .h{font-weight:600}
+.tree span{cursor:pointer}.tree span:hover{color:var(--accent)}
+.rtabs{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.hint{color:var(--dim);font-size:12px}
+.toast{position:fixed;bottom:14px;right:14px;background:var(--panel2);border:1px solid var(--line);padding:8px 12px;border-radius:8px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.show{opacity:1}
+.bar{height:6px;background:var(--panel2);border-radius:3px;overflow:hidden;flex:1;min-width:120px}.bar i{display:block;height:100%;background:var(--accent);width:0}
+#ctx{position:fixed;z-index:50;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.35);padding:4px;min-width:230px;display:none}
+#ctx div{padding:5px 10px;border-radius:5px;cursor:pointer;white-space:nowrap}
+#ctx div:hover{background:var(--accent);color:#1a1100}
+#ctx hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.card{border:1px solid var(--line);border-radius:8px;background:var(--panel);padding:8px;display:flex;flex-direction:column;gap:6px;flex:0 0 auto}
+.card textarea{min-height:90px;flex:none;height:90px}
+.card input[type=text],.card input[type=number]{width:100%;min-width:0}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+tr.hit td{color:var(--accent);font-weight:600}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><b>&#9632;</b> Tollgate</div>
+  <nav id="nav"></nav>
+  <div class="sp"></div>
+  <input type="text" id="browserurl" placeholder="start URL (optional)" size="24">
+  <button class="btn primary" id="openbrowser" title="Opens Chromium already set up to use this proxy and to trust its HTTPS certificates">Open Chromium</button>
+  <span class="pill" id="portpill">proxy …</span>
+</header>
+<main>
+
+<!-- TARGET -->
+<section id="s-target">
+  <div class="row"><label class="t">Scope (one regex or substring per line; empty = everything)</label></div>
+  <div class="split">
+    <div class="col" style="max-width:380px"><textarea id="scope" class="wrap" placeholder="example\.com&#10;https://api\.mysite\.test"></textarea>
+      <div class="row"><button class="btn primary" id="savescope">Save scope</button><span class="hint">Intercept only applies to in-scope URLs.</span></div></div>
+    <div class="col"><label class="t">Site map</label><div class="box tree" id="sitemap" style="font-family:inherit;white-space:normal"></div></div>
+  </div>
+</section>
+
+<!-- PROXY -->
+<section id="s-proxy">
+  <div class="tabs" id="ptabs"><button data-p="intercept" class="on">Intercept</button><button data-p="history">HTTP history</button></div>
+  <div id="p-intercept" class="col">
+    <div class="row">
+      <button class="btn" id="itoggle">Intercept is off</button>
+      <button class="btn primary" id="ifwd">Forward</button>
+      <button class="btn danger" id="idrop">Drop</button>
+      <button class="btn" id="ifall" title="Forward every held item unchanged (the selected one keeps your edits)">Forward all</button>
+      <label><input type="checkbox" id="iresp"> also intercept responses</label>
+      <label><input type="checkbox" id="istatic"> skip static files</label>
+      <span class="hint" id="iinfo">Nothing held. Shortcuts: Alt+F forward, Alt+D drop. Right-click for more.</span>
+      <div class="sp"></div>
+      <div class="rtabs" id="iqueue"></div>
+    </div>
+    <textarea id="iraw" spellcheck="false" placeholder="Held requests appear here. Edit freely, then Forward."></textarea>
+  </div>
+  <div id="p-history" class="col" style="display:none">
+    <div class="row">
+      <input type="text" id="hfilter" placeholder="Filter host / path / method / status" size="34">
+      <label><input type="checkbox" id="hnotun" checked> hide tunnels</label>
+      <label><input type="checkbox" id="hnostatic"> hide static</label>
+      <button class="btn sm" id="hclear">Clear</button>
+      <a class="btn sm" href="/api/export" style="text-decoration:none">Export JSON</a>
+      <span class="hint" id="hcount"></span>
+    </div>
+    <div class="tablewrap" style="flex:1.2"><table id="htable"><thead><tr><th>#</th><th>Host</th><th>Method</th><th>Path</th><th>Status</th><th>Length</th><th>ms</th><th>Note</th></tr></thead><tbody></tbody></table></div>
+    <div class="row" id="hactions" style="display:none">
+      <button class="btn sm" data-a="repeater">Send to Repeater</button>
+      <button class="btn sm" data-a="intruder">Send to Intruder</button>
+      <button class="btn sm" data-a="cmpA">Comparer: A</button>
+      <button class="btn sm" data-a="cmpB">Comparer: B</button>
+      <button class="btn sm" data-a="decoder">Body to Decoder</button>
+    </div>
+    <div class="split" style="flex:1">
+      <div class="col"><label class="t">Request</label><div class="box" id="hreq"></div></div>
+      <div class="col"><div class="tabs" id="htabs"><button data-v="raw" class="on">Raw</button><button data-v="pretty">Pretty</button><button data-v="render">Render</button></div><div class="box" id="hresp"></div><iframe id="hframe" sandbox="" style="display:none"></iframe></div>
+    </div>
+  </div>
+</section>
+
+<!-- REPEATER -->
+<section id="s-repeater">
+  <div class="rtabs" id="rtabs"></div>
+  <div class="row">
+    <input type="text" id="rhost" placeholder="host" size="24"><input type="number" id="rport" value="80" style="width:80px">
+    <label><input type="checkbox" id="rtls"> HTTPS</label>
+    <button class="btn primary" id="rsend">Send</button>
+    <span class="hint" id="rinfo"></span>
+  </div>
+  <div class="split">
+    <div class="col"><label class="t">Request</label><textarea id="rreq" spellcheck="false"></textarea></div>
+    <div class="col"><div class="tabs" id="rvtabs"><button data-v="raw" class="on">Raw</button><button data-v="pretty">Pretty</button><button data-v="render">Render</button></div><div class="box" id="rresp"></div><iframe id="rframe" sandbox="" style="display:none"></iframe></div>
+  </div>
+</section>
+
+<!-- INTRUDER -->
+<section id="s-intruder">
+  <div class="row">
+    <input type="text" id="ihost" placeholder="host" size="22"><input type="number" id="iport" value="80" style="width:80px">
+    <label><input type="checkbox" id="itls"> HTTPS</label>
+    <select id="iattack"><option value="sniper">Sniper</option><option value="battering_ram">Battering ram</option><option value="pitchfork">Pitchfork</option><option value="cluster_bomb">Cluster bomb</option></select>
+    <label>threads <input type="number" id="ithreads" value="5" min="1" max="50" style="width:60px"></label>
+    <label title="Pause after each request, per thread">cooldown <input type="number" id="idelay" value="0" min="0" max="60000" style="width:70px"> ms</label>
+    <button class="btn sm" id="iadd">Add &sect;</button><button class="btn sm" id="iclr">Clear &sect;</button>
+    <button class="btn primary" id="istart">Start attack</button><button class="btn danger" id="istop">Stop</button>
+    <span class="hint" id="istatus"></span><div class="bar"><i id="ibar"></i></div>
+  </div>
+  <div class="split" style="flex:1">
+    <div class="col"><label class="t">Request template: wrap positions in &sect;like this&sect;</label><textarea id="itpl" spellcheck="false"></textarea></div>
+    <div class="col" id="isets" style="overflow:auto"><span class="hint" id="ihint"></span>
+      <div id="igrepwrap"><label class="t">Grep match: flag responses containing any of these (one per line)</label><textarea id="igrep" class="wrap" spellcheck="false" style="min-height:60px;height:60px;flex:none;width:100%"></textarea></div></div>
+  </div>
+  <div class="split" style="flex:1">
+    <div class="tablewrap"><table id="rtable"><thead><tr><th data-k="n">#</th><th data-k="pos">Pos</th><th data-k="payload">Payload</th><th data-k="status">Status</th><th data-k="length">Length</th><th data-k="ms">ms</th><th data-k="grep">Match</th><th data-k="error">Error</th></tr></thead><tbody></tbody></table></div>
+    <div class="col"><div class="tabs" id="ivtabs"><button data-v="resp" class="on">Response</button><button data-v="req">Request</button></div><div class="box" id="iresp"></div></div>
+  </div>
+</section>
+
+<!-- DECODER -->
+<section id="s-decoder">
+  <div class="row"><label class="t">Input</label><span class="hint">Pick a transform; the result becomes the next input so you can chain steps.</span></div>
+  <div id="dchain" class="col" style="gap:8px;overflow:auto"></div>
+</section>
+
+<!-- COMPARER -->
+<section id="s-comparer">
+  <div class="row"><select id="cmode"><option value="words">Words</option><option value="lines">Lines</option></select><button class="btn primary" id="cgo">Compare</button><span class="hint" id="cinfo"></span></div>
+  <div class="split">
+    <div class="col"><label class="t">Item A</label><textarea id="ca" class="wrap" spellcheck="false"></textarea><div class="box" id="cra"></div></div>
+    <div class="col"><label class="t">Item B</label><textarea id="cb" class="wrap" spellcheck="false"></textarea><div class="box" id="crb"></div></div>
+  </div>
+</section>
+
+<!-- SETTINGS -->
+<section id="s-settings">
+  <div class="row"><label><input type="checkbox" id="mitm"> Decrypt HTTPS (needs the Tollgate CA trusted by your browser)</label></div>
+  <div class="row"><a class="btn" href="/api/ca" style="text-decoration:none">Download CA certificate</a><span class="hint" id="mitmnote"></span></div>
+  <div class="row"><span class="hint" id="browsernote"></span></div>
+  <label class="t">Match &amp; replace rules</label>
+  <div class="tablewrap" style="flex:0 0 auto;max-height:240px"><table id="rules"><thead><tr><th>On</th><th>Where</th><th>Match</th><th>Replace</th><th>Regex</th><th></th></tr></thead><tbody></tbody></table></div>
+  <div class="row"><button class="btn sm" id="raddrule">Add rule</button><button class="btn primary sm" id="rsave">Save rules</button></div>
+  <label class="t">Setup</label>
+  <div class="box" style="flex:0 0 auto;font-family:inherit;white-space:normal">Point your browser or tool at <b class="mono" id="pxaddr">127.0.0.1:8080</b> as its HTTP and HTTPS proxy. For HTTPS, import the CA certificate above as a trusted authority in that browser profile only. Only test systems you own or are authorised to test. WebSocket upgrades are not supported.</div>
+</section>
+</main>
+<div id="ctx"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('show'),2200)}
+async function api(path,body){
+  const o=body===undefined?{}:{method:'POST',headers:{'X-Tollgate':'1','Content-Type':'application/json'},body:JSON.stringify(body)};
+  const r=await fetch(path,o);const j=await r.json().catch(()=>({error:'bad response'}));
+  if(!r.ok||j.error){throw new Error(j.error||r.statusText)}return j}
+const sc=s=>s?'s'+String(s)[0]:'';
+
+/* nav */
+const TABS=[['target','Target'],['proxy','Proxy'],['repeater','Repeater'],['intruder','Intruder'],['decoder','Decoder'],['comparer','Comparer'],['settings','Settings']];
+$('#nav').innerHTML=TABS.map(([k,l])=>`<button data-t="${k}">${l}</button>`).join('');
+function show(t){$$('#nav button').forEach(b=>{b.classList.toggle('on',b.dataset.t===t);if(b.dataset.t===t)b.classList.remove('flash')});$$('main>section').forEach(s=>s.classList.toggle('on',s.id==='s-'+t));if(t==='target')loadSite();try{localStorage.setItem('tg-tab',t)}catch(e){}}
+$('#nav').onclick=e=>{if(e.target.dataset.t)show(e.target.dataset.t)};
+$('#ptabs').onclick=e=>{const p=e.target.dataset.p;if(!p)return;$$('#ptabs button').forEach(b=>b.classList.toggle('on',b===e.target));$('#p-intercept').style.display=p==='intercept'?'flex':'none';$('#p-history').style.display=p==='history'?'flex':'none'};
+
+/* settings */
+let settings={};
+async function loadSettings(){
+  settings=await api('/api/settings');
+  $('#portpill').textContent='proxy 127.0.0.1:'+settings.proxy_port;$('#pxaddr').textContent='127.0.0.1:'+settings.proxy_port;
+  $('#itoggle').textContent='Intercept is '+(settings.intercept?'on':'off');$('#itoggle').classList.toggle('primary',settings.intercept);
+  $('#iresp').checked=settings.intercept_resp;$('#istatic').checked=settings.skip_static;$('#browsernote').textContent=settings.browser?('Browser: '+settings.browser):'No Chrome/Chromium found: install one or start Tollgate with TOLLGATE_BROWSER=/path/to/browser';$('#mitm').checked=settings.mitm;$('#mitm').disabled=!settings.mitm_available;
+  $('#mitmnote').textContent=settings.mitm_available?'':'openssl not found on this machine, HTTPS is tunnelled only.';
+  if(document.activeElement!==$('#scope'))$('#scope').value=settings.scope.join('\n');
+  renderRules();
+}
+$('#itoggle').onclick=async()=>{await api('/api/settings',{intercept:!settings.intercept});loadSettings()};
+$('#iresp').onchange=async()=>{await api('/api/settings',{intercept_resp:$('#iresp').checked});toast($('#iresp').checked?'Responses will be held too':'Only requests are held')};
+$('#istatic').onchange=async()=>{await api('/api/settings',{skip_static:$('#istatic').checked})};
+$('#mitm').onchange=async()=>{await api('/api/settings',{mitm:$('#mitm').checked});toast('Saved')};
+$('#savescope').onclick=async()=>{await api('/api/settings',{scope:$('#scope').value.split('\n')});toast('Scope saved');loadSettings()};
+function renderRules(){
+  $('#rules tbody').innerHTML=(settings.rules||[]).map((r,i)=>`<tr data-i="${i}"><td><input type="checkbox" data-f="enabled" ${r.enabled!==false?'checked':''}></td>
+  <td><select data-f="where"><option ${r.where==='request'?'selected':''}>request</option><option ${r.where==='response'?'selected':''}>response</option></select></td>
+  <td><input type="text" data-f="match" value="${esc(r.match)}"></td><td><input type="text" data-f="replace" value="${esc(r.replace)}"></td>
+  <td><input type="checkbox" data-f="regex" ${r.regex?'checked':''}></td><td><button class="btn sm danger" data-del>&times;</button></td></tr>`).join('')}
+function readRules(){return $$('#rules tbody tr').map(tr=>{const g=f=>tr.querySelector(`[data-f=${f}]`);return{enabled:g('enabled').checked,where:g('where').value,match:g('match').value,replace:g('replace').value,regex:g('regex').checked}})}
+$('#raddrule').onclick=()=>{settings.rules=readRules();settings.rules.push({enabled:true,where:'request',match:'',replace:'',regex:false});renderRules()};
+$('#rules').onclick=e=>{if(e.target.dataset.del!==undefined){settings.rules=readRules();settings.rules.splice(+e.target.closest('tr').dataset.i,1);renderRules()}};
+$('#rsave').onclick=async()=>{await api('/api/settings',{rules:readRules()});toast('Rules saved');loadSettings()};
+
+/* history */
+let flows=[],selId=null,lastSig='',cur=null,hview='raw';
+const STATIC=/\.(css|js|png|jpe?g|gif|svg|ico|woff2?|ttf|map|webp)(\?|$)/i;
+async function pollFlows(){
+  try{const r=await api('/api/flows');const sig=r.length+':'+(r.length?r[r.length-1].id:0)+':'+r.reduce((a,f)=>a+(f.status||0)+(f.length||0),0);
+    if(sig!==lastSig){lastSig=sig;flows=r;renderHistory()}}catch(e){}}
+function renderHistory(){
+  const q=$('#hfilter').value.toLowerCase(),nt=$('#hnotun').checked,ns=$('#hnostatic').checked;
+  const rows=flows.filter(f=>!(nt&&f.scheme==='tunnel')&&!(ns&&STATIC.test(f.path))&&(!q||(f.host+' '+f.path+' '+f.method+' '+(f.status||'')).toLowerCase().includes(q)));
+  $('#hcount').textContent=rows.length+' of '+flows.length;
+  $('#htable tbody').innerHTML=rows.slice(-1500).reverse().map(f=>`<tr data-id="${f.id}" class="${f.id===selId?'sel':''}"><td>${f.id}</td><td>${esc(f.scheme==='https'?'https://':'')}${esc(f.host)}</td><td>${esc(f.method)}</td><td title="${esc(f.path)}">${esc(f.path)}</td><td class="${sc(f.status)}">${f.status??''}</td><td>${f.length||''}</td><td>${f.ms??''}</td><td class="dim">${esc(f.note)}${f.edited?' edited':''}</td></tr>`).join('')}
+['#hfilter','#hnotun','#hnostatic'].forEach(s=>$(s).oninput=renderHistory);
+$('#hclear').onclick=async()=>{await api('/api/flows/clear',{});flows=[];lastSig='';selId=null;renderHistory();$('#hactions').style.display='none'};
+$('#htable tbody').onclick=async e=>{const tr=e.target.closest('tr');if(!tr)return;selId=+tr.dataset.id;cur=await api('/api/flow/'+selId);renderHistory();renderCur()};
+function renderCur(){
+  if(!cur)return;$('#hactions').style.display='flex';$('#hreq').textContent=cur.req;
+  paint($('#hresp'),$('#hframe'),cur,hview)}
+function paint(box,frame,d,view){
+  box.style.display='block';frame.style.display='none';
+  if(view==='raw')box.textContent=d.resp||d.note||'(no response)';
+  else if(view==='pretty'){let b=d.body||'';try{b=JSON.stringify(JSON.parse(b),null,2)}catch(e){}box.textContent=b}
+  else{box.style.display='none';frame.style.display='block';frame.srcdoc=/html/i.test(d.content_type||'')?d.body:'<pre>'+esc(d.body)+'</pre>'}}
+$('#htabs').onclick=e=>{if(!e.target.dataset.v)return;hview=e.target.dataset.v;$$('#htabs button').forEach(b=>b.classList.toggle('on',b===e.target));renderCur()};
+$('#hactions').onclick=e=>{const a=e.target.dataset.a;if(!a||!cur)return;
+  if(a==='repeater')toRepeater(flowTarget(cur));
+  if(a==='intruder')toIntruder(flowTarget(cur));
+  if(a==='cmpA')toCmp(cur.resp,'a');
+  if(a==='cmpB')toCmp(cur.resp,'b');
+  if(a==='decoder')toDecoder(cur.body)};
+
+/* intercept */
+let queue=[],qsel=null,loaded=null;
+async function pollIntercept(){
+  try{queue=await api('/api/intercept')}catch(e){return}
+  const nav=$('#nav [data-t=proxy]');if(queue.length&&!nav.classList.contains('on'))nav.classList.add('flash');
+  if(qsel&&!queue.find(i=>i.id===qsel))qsel=null;
+  if(!qsel&&queue.length)qsel=queue[0].id;
+  $('#iqueue').innerHTML=queue.map(i=>`<button class="btn sm ${i.id===qsel?'primary':''}" data-q="${i.id}">${i.kind==='res'?'RES':'REQ'} #${parseInt(i.id)}</button>`).join('');
+  nav.textContent='Proxy'+(queue.length?' ('+queue.length+')':'');
+  const it=queue.find(i=>i.id===qsel);
+  $('#iinfo').textContent=it?`${it.kind==='res'?'RESPONSE from':'REQUEST to'} ${it.scheme}://${it.host}:${it.port}  ·  ${queue.length} held`:'Nothing held. Shortcuts: Alt+F forward, Alt+D drop. Right-click for more.';
+  if(it&&loaded!==it.id){$('#iraw').value=it.raw;loaded=it.id}
+  if(!it&&loaded!==null){$('#iraw').value='';loaded=null}}
+$('#iqueue').onclick=e=>{if(e.target.dataset.q){qsel=e.target.dataset.q;loaded=null;pollIntercept()}};
+async function act(action){const it=queue.find(i=>i.id===qsel);if(!it)return;
+  try{await api('/api/intercept/'+it.id,{action,raw:$('#iraw').value,enc:it.enc});loaded=null;qsel=null;pollIntercept()}catch(e){toast(e.message)}}
+$('#ifwd').onclick=()=>act('forward');$('#idrop').onclick=()=>act('drop');
+$('#ifall').onclick=async()=>{const items=[...queue];for(const it of items){try{await api('/api/intercept/'+it.id,{action:'forward',raw:it.id===qsel?$('#iraw').value:it.raw,enc:it.enc})}catch(e){}}loaded=null;qsel=null;pollIntercept()};
+addEventListener('keydown',e=>{if(e.altKey&&$('#s-proxy').classList.contains('on')){if(e.key.toLowerCase()==='f'){e.preventDefault();act('forward')}if(e.key.toLowerCase()==='d'){e.preventDefault();act('drop')}}});
+
+/* repeater */
+let rtabs=[],rcur=-1,rview='raw';
+function newRepeater(host,port,tls,raw,enc){rtabs.push({host,port,tls,raw,enc:enc||'utf-8',resp:null});rcur=rtabs.length-1;drawR()}
+function saveR(){if(rcur<0)return;const t=rtabs[rcur];t.host=$('#rhost').value;t.port=+$('#rport').value;t.tls=$('#rtls').checked;t.raw=$('#rreq').value}
+function drawR(){
+  $('#rtabs').innerHTML=rtabs.map((t,i)=>`<button class="btn sm ${i===rcur?'primary':''}" data-i="${i}">${i+1}</button>`).join('')+'<button class="btn sm" data-new>+</button>'+(rtabs.length?'<button class="btn sm danger" data-x>close</button>':'');
+  const t=rtabs[rcur];if(!t)return;
+  $('#rhost').value=t.host;$('#rport').value=t.port;$('#rtls').checked=t.tls;$('#rreq').value=t.raw;paintR()}
+function paintR(){const t=rtabs[rcur];if(!t)return;
+  if(!t.resp){$('#rresp').style.display='block';$('#rframe').style.display='none';$('#rresp').textContent='';$('#rinfo').textContent='';return}
+  paint($('#rresp'),$('#rframe'),t.resp,rview);$('#rinfo').textContent=t.resp.error?'':`${t.resp.status||''} · ${t.resp.length} bytes · ${t.resp.ms} ms`}
+$('#rtabs').onclick=e=>{saveR();const d=e.target.dataset;
+  if(d.i!==undefined){rcur=+d.i;drawR()}
+  if(d.new!==undefined)newRepeater('example.com',80,false,'GET / HTTP/1.1\nHost: example.com\nUser-Agent: Tollgate\nAccept: */*\n\n','utf-8');
+  if(d.x!==undefined){rtabs.splice(rcur,1);rcur=Math.min(rcur,rtabs.length-1);drawR();if(!rtabs.length){$('#rreq').value='';$('#rresp').textContent=''}}};
+$('#rtls').onchange=()=>{if(!$('#rtls').checked&&$('#rport').value==='443')$('#rport').value=80;if($('#rtls').checked&&$('#rport').value==='80')$('#rport').value=443};
+$('#rsend').onclick=async()=>{if(rcur<0)return toast('Open a Repeater tab first');saveR();const t=rtabs[rcur];$('#rinfo').textContent='sending…';
+  try{const r=await api('/api/repeater/send',{host:t.host,port:t.port,tls:t.tls,raw:t.raw,enc:t.enc});if(r.error){t.resp={error:r.error,resp:'Error: '+r.error,body:'',content_type:''}}else t.resp=r;}
+  catch(e){t.resp={error:e.message,resp:'Error: '+e.message,body:'',content_type:''}}
+  paintR();if(t.resp.error)$('#rinfo').textContent='failed'};
+$('#rvtabs').onclick=e=>{if(!e.target.dataset.v)return;rview=e.target.dataset.v;$$('#rvtabs button').forEach(b=>b.classList.toggle('on',b===e.target));paintR()};
+
+/* intruder */
+let iEnc='utf-8',job=null,irows=[],isort={k:'n',d:1},ipoll=null;
+function markerCount(){return Math.floor(($('#itpl').value.split('§').length-1)/2)}
+function makeSet(i){const c=document.createElement('div');c.className='card';
+  c.innerHTML=`<div class="row"><b>Payload set ${i+1}</b><select data-f="type"><option value="list">List</option><option value="numbers">Numbers</option></select><button class="btn sm" data-load>Load file…</button><input type="file" hidden></div>
+  <textarea class="wrap" data-f="list" spellcheck="false" placeholder="one payload per line"></textarea>
+  <div class="g3" data-numbers style="display:none"><label>from<input type="number" data-f="from" value="1"></label><label>to<input type="number" data-f="to" value="100"></label><label>step<input type="number" data-f="step" value="1" step="any"></label></div>
+  <div class="g2"><label>prefix<input type="text" data-f="prefix"></label><label>suffix<input type="text" data-f="suffix"></label></div>
+  <label><input type="checkbox" data-f="urlenc"> URL-encode payloads</label>`;
+  const g=f=>c.querySelector(`[data-f=${f}]`);
+  g('type').onchange=()=>{const n=g('type').value==='numbers';c.querySelector('[data-numbers]').style.display=n?'grid':'none';g('list').style.display=n?'none':'block'};
+  const fi=c.querySelector('input[type=file]');c.querySelector('[data-load]').onclick=()=>fi.click();
+  fi.onchange=async()=>{if(fi.files[0]){g('list').value=await fi.files[0].text();g('type').value='list';g('type').onchange();toast('Loaded '+g('list').value.split('\n').filter(Boolean).length+' payloads')}};
+  return c}
+function renderSets(){
+  const atk=$('#iattack').value;const n=(atk==='sniper'||atk==='battering_ram')?1:Math.max(1,markerCount());
+  let cards=$$('#isets .card');
+  for(let i=cards.length;i<n;i++)$('#isets').insertBefore(makeSet(i),$('#igrepwrap'));
+  $$('#isets .card').slice(n).forEach(c=>c.remove());
+  const k=markerCount();$('#ihint').textContent=k+' position(s) marked'+(k===0?': select text and press Add §, or right-click for Auto-mark':'');}
+function buildSets(){return $$('#isets .card').map(c=>{const g=f=>c.querySelector(`[data-f=${f}]`);let items=[];
+  if(g('type').value==='numbers'){const a=+g('from').value,b=+g('to').value,s=+g('step').value||1;const dec=((g('step').value.split('.')[1])||'').length;
+    if(s>0)for(let x=a;x<=b+1e-9&&items.length<200001;x+=s)items.push(dec?x.toFixed(dec):String(Math.round(x)));
+    else for(let x=a;x>=b-1e-9&&items.length<200001;x+=s)items.push(dec?x.toFixed(dec):String(Math.round(x)))}
+  else items=g('list').value.split(/\r?\n/).filter(x=>x!=='');
+  const pre=g('prefix').value,suf=g('suffix').value,enc=g('urlenc').checked;
+  return items.map(x=>{const v=pre+x+suf;return enc?encodeURIComponent(v):v})})}
+$('#itpl').oninput=renderSets;$('#iattack').onchange=renderSets;
+$('#iadd').onclick=()=>{const t=$('#itpl'),a=t.selectionStart,b=t.selectionEnd;t.value=t.value.slice(0,a)+'§'+t.value.slice(a,b)+'§'+t.value.slice(b);renderSets()};
+$('#iclr').onclick=()=>{$('#itpl').value=$('#itpl').value.replace(/§/g,'');renderSets()};
+$('#istart').onclick=async()=>{
+  $('#istatus').textContent='starting…';
+  try{const sets=buildSets();
+    const r=await api('/api/intruder/start',{host:$('#ihost').value,port:+$('#iport').value,tls:$('#itls').checked,raw:$('#itpl').value,attack:$('#iattack').value,sets,grep:$('#igrep').value.split('\n').filter(Boolean),threads:+$('#ithreads').value,delay:+$('#idelay').value||0,enc:iEnc});
+    job=r.id;irows=[];$('#istatus').textContent='0/'+r.total;$('#ibar').style.width='0';ilast=null;paintI();renderIrows();clearInterval(ipoll);ipoll=setInterval(pollJob,600)}catch(e){toast(e.message)}};
+$('#istop').onclick=()=>job&&api(`/api/intruder/${job}/stop`,{});
+async function pollJob(){if(!job)return;try{const r=await api(`/api/intruder/${job}?since=${irows.length}`);irows=irows.concat(r.results);
+  $('#istatus').textContent=`${r.done}/${r.total}${r.running?'':' · done'}`;$('#ibar').style.width=(100*r.done/Math.max(1,r.total))+'%';renderIrows();if(!r.running)clearInterval(ipoll)}catch(e){clearInterval(ipoll)}}
+function renderIrows(){const k=isort.k,d=isort.d;const r=[...irows].sort((a,b)=>((a[k]??-1)>(b[k]??-1)?1:-1)*d);
+  $('#rtable tbody').innerHTML=r.slice(0,3000).map(x=>`<tr data-n="${x.n}" class="${x.grep?'hit':''}"><td>${x.n}</td><td>${x.pos||''}</td><td title="${esc(x.payload)}">${esc(x.payload)}</td><td class="${sc(x.status)}">${x.status??''}</td><td>${x.length??''}</td><td>${x.ms??''}</td><td>${esc(x.grep)}</td><td class="dim">${esc(x.error)}</td></tr>`).join('')}
+$('#rtable thead').onclick=e=>{const k=e.target.dataset.k;if(!k)return;isort=isort.k===k?{k,d:-isort.d}:{k,d:1};renderIrows()};
+let ilast=null,iview='resp';
+function paintI(){$('#iresp').textContent=ilast?(ilast[iview]||''):''}
+$('#ivtabs').onclick=e=>{if(!e.target.dataset.v)return;iview=e.target.dataset.v;$$('#ivtabs button').forEach(b=>b.classList.toggle('on',b===e.target));paintI()};
+async function loadI(n){try{ilast=await api(`/api/intruder/${job}/${n}`)}catch(err){ilast={resp:err.message,req:''}}paintI();return ilast}
+$('#rtable tbody').onclick=async e=>{const tr=e.target.closest('tr');if(!tr)return;$$('#rtable tbody tr').forEach(x=>x.classList.remove('sel'));tr.classList.add('sel');loadI(tr.dataset.n)};
+
+/* decoder */
+const OPS=[['url_encode','URL encode'],['url_decode','URL decode'],['base64_encode','Base64 encode'],['base64_decode','Base64 decode'],['html_encode','HTML encode'],['html_decode','HTML decode'],['hex_encode','Hex encode'],['hex_decode','Hex decode'],['gzip_decompress','Gunzip (base64)'],['md5','MD5'],['sha1','SHA-1'],['sha256','SHA-256'],['sha512','SHA-512']];
+function addStage(text){const d=document.createElement('div');d.className='row';d.style.cssText='align-items:stretch;flex-wrap:nowrap';
+  d.innerHTML=`<textarea class="wrap" style="min-height:70px;flex:1" spellcheck="false"></textarea><select><option value="">Transform…</option>${OPS.map(o=>`<option value="${o[0]}">${o[1]}</option>`).join('')}</select>`;
+  d.querySelector('textarea').value=text||'';
+  d.querySelector('select').onchange=async function(){const ta=d.querySelector('textarea');const op=this.value;if(!op)return;
+    let next=d.nextElementSibling;while(next){const n=next.nextElementSibling;next.remove();next=n}
+    try{const r=await api('/api/decode',{op,text:ta.value});$('#dchain').appendChild(addStage(r.result))}catch(e){toast(e.message)}};
+  $('#dchain').appendChild(d);return d}
+addStage('');
+// addStage appends itself; make the return harmless for chained calls
+/* comparer */
+function segs(box,s){box.innerHTML=s.map(([t,x])=>t==='eq'?esc(x):`<span class="${t}">${esc(x)}</span>`).join('')}
+$('#cgo').onclick=async()=>{try{const r=await api('/api/compare',{a:$('#ca').value,b:$('#cb').value,mode:$('#cmode').value});segs($('#cra'),r.a);segs($('#crb'),r.b);$('#cinfo').textContent='similarity '+Math.round(r.ratio*100)+'%'}catch(e){toast(e.message)}};
+
+/* site map */
+function tree(n,host){return '<ul>'+Object.keys(n).filter(k=>k!=='__ids').sort().map(k=>`<li><span data-ids="${(n[k].__ids||[]).join(',')}">${esc(k)}</span>${(n[k].__ids||[]).length?` <span class="dim">(${n[k].__ids.length})</span>`:''}${tree(n[k])}</li>`).join('')+'</ul>'}
+async function loadSite(){try{const t=await api('/api/sitemap');$('#sitemap').innerHTML=Object.keys(t).sort().map(h=>`<div class="tree"><div class="h">${esc(h)}${(t[h].__ids||[]).length?` <span class="dim">(${t[h].__ids.length})</span>`:''}</div>${tree(t[h])}</div>`).join('')||'<span class="dim">Nothing yet. Browse through the proxy.</span>'}catch(e){}}
+$('#sitemap').onclick=async e=>{const ids=(e.target.dataset.ids||'').split(',').filter(Boolean);if(!ids.length)return;selId=+ids[ids.length-1];cur=await api('/api/flow/'+selId);show('proxy');$('#ptabs [data-p=history]').click();renderHistory();renderCur()};
+
+/* ---- send-to actions ---- */
+function flowTarget(f){return{host:f.host,port:f.port,tls:f.scheme==='https',raw:f.req,enc:f.req_enc||'utf-8'}}
+function toRepeater(o){newRepeater(o.host,o.port,o.tls,o.raw,o.enc);show('repeater');toast('Sent to Repeater')}
+function toIntruder(o){$('#ihost').value=o.host;$('#iport').value=o.port;$('#itls').checked=!!o.tls;iEnc=o.enc||'utf-8';$('#itpl').value=autoMark(o.raw);renderSets();show('intruder');toast('Sent to Intruder: parameter values marked with §. Adjust with Add § / Clear §')}
+function toCmp(text,w){$(w==='a'?'#ca':'#cb').value=text||'';toast('Set as Comparer '+w.toUpperCase())}
+function toDecoder(text){[...$('#dchain').children].slice(1).forEach(x=>x.remove());$('#dchain textarea').value=text||'';show('decoder');toast('Sent to Decoder')}
+function urlOf(o){const p=(/^\S+\s+(\S+)/.exec(o.raw)||[])[1]||'/';const def=o.tls?443:80;return(o.tls?'https':'http')+'://'+o.host+(+o.port===def?'':':'+o.port)+p}
+function curlOf(o){const parts=o.raw.replace(/\r/g,'').split('\n\n');const head=parts.shift();const body=parts.join('\n\n');const lines=head.split('\n');const m=/^(\S+)/.exec(lines[0])||[];const q=s=>"'"+s.replace(/'/g,"'\\''")+"'";
+  let c='curl -i -k -X '+m[1]+' '+q(urlOf(o));lines.slice(1).forEach(l=>{if(l.trim()&&!/^(host|content-length):/i.test(l))c+=' \\\n  -H '+q(l)});if(body)c+=' \\\n  --data-binary '+q(body);return c}
+async function copy(t){try{await navigator.clipboard.writeText(t);toast('Copied')}catch(e){toast('Clipboard blocked by the browser')}}
+function autoMark(raw){
+  const sep=raw.search(/\r?\n\r?\n/);const head=sep<0?raw:raw.slice(0,sep);let body=sep<0?'':raw.slice(sep);
+  const nl=head.includes('\r\n')?'\r\n':'\n';const lines=head.split(/\r?\n/);
+  lines[0]=lines[0].replace(/^(\S+\s+)(\S+)(.*)$/,(m,a,p,b)=>a+p.replace(/([?&][^=&#\s]+=)([^&#\s]*)/g,(x,k,v)=>k+'§'+v+'§')+b);
+  const ct=(/^content-type:\s*(.+)$/im.exec(head)||[])[1]||'';
+  if(body.trim()){
+    if(/json/i.test(ct)){body=body.replace(/("[^"\\]+"\s*:\s*")((?:[^"\\]|\\.)*)(")/g,(x,k,v,q)=>k+'§'+v+'§'+q).replace(/("[^"\\]+"\s*:\s*)(-?\d+(?:\.\d+)?)(?=\s*[,}\]\r\n])/g,(x,k,v)=>k+'§'+v+'§')}
+    else if(/x-www-form-urlencoded/i.test(ct)||/^\s*[^\s=&{<]+=/.test(body)){body=body.replace(/(^|[\r\n]|&)([^=&\r\n§]+=)([^&\r\n]*)/g,(x,a,k,v)=>a+k+'§'+v+'§')}}
+  return lines.join(nl)+body}
+
+/* ---- context menu ---- */
+const ctx=$('#ctx');
+function hideCtx(){ctx.style.display='none'}
+function showCtx(x,y,items){ctx.innerHTML='';items.filter(Boolean).forEach(it=>{if(it==='-'){ctx.appendChild(document.createElement('hr'));return}const d=document.createElement('div');d.textContent=it.label;d.onclick=ev=>{ev.stopPropagation();hideCtx();it.fn()};ctx.appendChild(d)});
+  ctx.style.display='block';ctx.style.left=Math.max(4,Math.min(x,innerWidth-ctx.offsetWidth-6))+'px';ctx.style.top=Math.max(4,Math.min(y,innerHeight-ctx.offsetHeight-6))+'px'}
+addEventListener('click',hideCtx);addEventListener('blur',hideCtx);addEventListener('resize',hideCtx);addEventListener('scroll',hideCtx,true);
+addEventListener('keydown',e=>{if(e.key==='Escape')hideCtx()});
+function selOf(el){return el.tagName==='TEXTAREA'?el.value.slice(el.selectionStart,el.selectionEnd):String(getSelection())}
+function editItems(el){const a=el.selectionStart,b=el.selectionEnd,sel=el.value.slice(a,b);
+  return[{label:'Cut',fn:async()=>{if(!sel)return;await copy(sel);el.setRangeText('',a,b,'start');el.dispatchEvent(new Event('input'))}},
+   {label:'Copy',fn:()=>sel&&copy(sel)},
+   {label:'Paste',fn:async()=>{try{const t=await navigator.clipboard.readText();el.focus();el.setRangeText(t,a,b,'end');el.dispatchEvent(new Event('input'))}catch(e){toast('Clipboard blocked by the browser')}}},
+   {label:'Select all',fn:()=>{el.focus();el.select()}}]}
+function sendItems(o,txt,sel,withReq=true){return[
+  sel&&{label:'Send selection to Decoder',fn:()=>toDecoder(sel)},
+  sel&&{label:'Send selection to Comparer A',fn:()=>toCmp(sel,'a')},sel&&{label:'Send selection to Comparer B',fn:()=>toCmp(sel,'b')},sel&&'-',
+  withReq&&{label:'Send to Repeater',fn:()=>toRepeater(o)},withReq&&{label:'Send to Intruder',fn:()=>toIntruder(o)},withReq&&'-',
+  {label:'Send to Comparer A',fn:()=>toCmp(txt,'a')},{label:'Send to Comparer B',fn:()=>toCmp(txt,'b')},{label:'Send to Decoder',fn:()=>toDecoder(txt)},
+  withReq&&'-',withReq&&{label:'Copy URL',fn:()=>copy(urlOf(o))},withReq&&{label:'Copy as curl command',fn:()=>copy(curlOf(o))}]}
+// intercept editor
+$('#iraw').addEventListener('contextmenu',e=>{e.preventDefault();const it=queue.find(i=>i.id===qsel);if(!it)return;const el=$('#iraw'),sel=selOf(el);
+  const o={host:it.host,port:it.port,tls:it.scheme==='https',raw:el.value,enc:it.enc};
+  showCtx(e.clientX,e.clientY,[{label:'Forward',fn:()=>act('forward')},{label:'Drop',fn:()=>act('drop')},'-',...sendItems(o,el.value,sel,it.kind!=='res'),'-',...editItems(el)])});
+// repeater editor + response
+$('#rreq').addEventListener('contextmenu',e=>{e.preventDefault();if(rcur<0)return;saveR();const t=rtabs[rcur],el=$('#rreq');
+  showCtx(e.clientX,e.clientY,[{label:'Send request',fn:()=>$('#rsend').click()},'-',...sendItems({host:t.host,port:t.port,tls:t.tls,raw:el.value,enc:t.enc},el.value,selOf(el)),'-',...editItems(el)])});
+function respMenu(e,getResp,o){e.preventDefault();const sel=selOf(e.currentTarget);const r=getResp();if(r==null)return;
+  showCtx(e.clientX,e.clientY,[sel&&{label:'Send selection to Decoder',fn:()=>toDecoder(sel)},sel&&'-',{label:'Send response to Comparer A',fn:()=>toCmp(r,'a')},{label:'Send response to Comparer B',fn:()=>toCmp(r,'b')},{label:'Send response to Decoder',fn:()=>toDecoder(r)},sel&&{label:'Copy selection',fn:()=>copy(sel)},o&&'-',o&&{label:'Send request to Repeater',fn:()=>toRepeater(o)},o&&{label:'Send request to Intruder',fn:()=>toIntruder(o)}])}
+$('#rresp').addEventListener('contextmenu',e=>{const t=rtabs[rcur];respMenu(e,()=>t&&t.resp?(t.resp.resp||''):null,t&&{host:t.host,port:t.port,tls:t.tls,raw:t.raw,enc:t.enc})});
+$('#hresp').addEventListener('contextmenu',e=>respMenu(e,()=>cur?cur.resp:null,cur&&flowTarget(cur)));
+$('#hreq').addEventListener('contextmenu',e=>{e.preventDefault();if(!cur)return;showCtx(e.clientX,e.clientY,sendItems(flowTarget(cur),cur.req,selOf(e.currentTarget)))});
+$('#iresp').addEventListener('contextmenu',e=>{e.preventDefault();const t=ilast&&ilast[iview];if(t==null)return;const sel=selOf(e.currentTarget);
+  showCtx(e.clientX,e.clientY,[sel&&{label:'Send selection to Decoder',fn:()=>toDecoder(sel)},sel&&'-',{label:'Send to Comparer A',fn:()=>toCmp(t,'a')},{label:'Send to Comparer B',fn:()=>toCmp(t,'b')},{label:'Send to Decoder',fn:()=>toDecoder(t)}])});
+// history rows
+$('#htable tbody').addEventListener('contextmenu',async e=>{const tr=e.target.closest('tr');if(!tr)return;e.preventDefault();const x=e.clientX,y=e.clientY;
+  selId=+tr.dataset.id;cur=await api('/api/flow/'+selId);renderHistory();renderCur();const o=flowTarget(cur);
+  showCtx(x,y,[{label:'Send to Repeater',fn:()=>toRepeater(o)},{label:'Send to Intruder',fn:()=>toIntruder(o)},'-',
+   {label:'Request to Comparer A',fn:()=>toCmp(cur.req,'a')},{label:'Request to Comparer B',fn:()=>toCmp(cur.req,'b')},
+   {label:'Response to Comparer A',fn:()=>toCmp(cur.resp,'a')},{label:'Response to Comparer B',fn:()=>toCmp(cur.resp,'b')},{label:'Response body to Decoder',fn:()=>toDecoder(cur.body)},'-',
+   {label:'Copy URL',fn:()=>copy(urlOf(o))},{label:'Copy as curl command',fn:()=>copy(curlOf(o))},
+   {label:'Add host to scope',fn:async()=>{const re=cur.host.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');await api('/api/settings',{scope:[...new Set([...settings.scope,re])]});loadSettings();toast('Added '+re+' to scope')}}])});
+// intruder template + results
+$('#itpl').addEventListener('contextmenu',e=>{e.preventDefault();const el=$('#itpl'),sel=selOf(el);
+  showCtx(e.clientX,e.clientY,[{label:'Add § around selection',fn:()=>$('#iadd').click()},{label:'Clear all §',fn:()=>$('#iclr').click()},{label:'Auto-mark parameters',fn:()=>{el.value=autoMark(el.value.replace(/§/g,''));renderSets()}},'-',
+   {label:'Send to Repeater',fn:()=>toRepeater({host:$('#ihost').value,port:+$('#iport').value,tls:$('#itls').checked,raw:el.value.replace(/§/g,''),enc:iEnc})},sel&&{label:'Send selection to Decoder',fn:()=>toDecoder(sel)},'-',...editItems(el)])});
+$('#rtable tbody').addEventListener('contextmenu',async e=>{const tr=e.target.closest('tr');if(!tr)return;e.preventDefault();const x=e.clientX,y=e.clientY;const r=await loadI(tr.dataset.n);
+  const o={host:$('#ihost').value,port:+$('#iport').value,tls:$('#itls').checked,raw:r.req,enc:iEnc};
+  showCtx(x,y,[{label:'Send request to Repeater',fn:()=>toRepeater(o)},{label:'Send response to Comparer A',fn:()=>toCmp(r.resp,'a')},{label:'Send response to Comparer B',fn:()=>toCmp(r.resp,'b')},{label:'Send response to Decoder',fn:()=>toDecoder(r.resp)},{label:'Copy request as curl',fn:()=>copy(curlOf(o))}])});
+// open browser
+$('#openbrowser').onclick=async()=>{try{await api('/api/browser/open',{url:$('#browserurl').value});toast('Chromium opened: proxy set, HTTPS trusted. Intercept applies to it.')}catch(e){toast(e.message)}};
+$('#browserurl').onkeydown=e=>{if(e.key==='Enter')$('#openbrowser').click()};
+
+/* boot */
+loadSettings();pollFlows();pollIntercept();
+setInterval(pollFlows,1500);setInterval(pollIntercept,1000);
+let t0='proxy';try{t0=localStorage.getItem('tg-tab')||'proxy'}catch(e){}show(TABS.some(t=>t[0]===t0)?t0:'proxy');
+newRepeater('example.com',80,false,'GET / HTTP/1.1\nHost: example.com\nUser-Agent: Tollgate\nAccept: */*\n\n','utf-8');
+$('#itpl').value='GET /?q=§test§ HTTP/1.1\nHost: example.com\n\n';renderSets();
+</script>
+</body>
+</html>
